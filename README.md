@@ -78,11 +78,18 @@ LLM provider you've configured.
 Two implications:
 
 1. **Treat the harvested bundle as you would a code-review send-off.**
-   It includes file paths, partial source, and any secrets that landed in
-   shell history or untracked working-tree changes. Inflate masks none of
-   this for you. If your codebase or shell history is sensitive, point
-   inflate at a self-hosted endpoint (Ollama, an internal OpenAI-compatible
-   gateway) rather than a third-party SaaS.
+   It includes file paths, partial source, and whatever landed in shell
+   history or untracked working-tree changes. Before sending, inflate runs a
+   pattern-based secret scrubber over the profile, git, shell history,
+   open-file and Claude Code session sections, replacing matches with
+   `[REDACTED]`. It is best-effort: it catches only the credential shapes it
+   knows, and it does not scan the text you type. The latest release, v0.1.4,
+   has a much narrower scrubber (AWS access keys, `sk-` keys, `Bearer`,
+   `password=` and `token=` values) and misses, for example, a bare GitHub
+   token; the broader one is on `main` and not yet released. Do not rely on
+   either. If your codebase or shell history is sensitive, point inflate at a
+   self-hosted endpoint (Ollama, an internal OpenAI-compatible gateway) rather
+   than a third-party SaaS.
 2. **Your provider's data-retention policy is the relevant one.** Inflate
    keeps no copies — it streams the inflated prompt to your clipboard and
    forgets — but the LLM endpoint you chose may log, train on, or retain

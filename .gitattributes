@@ -1,0 +1,2 @@
+# Fuzz seed files are compared byte for byte; keep LF on Windows checkouts.
+internal/harvester/testdata/** -text
