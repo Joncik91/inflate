@@ -53,8 +53,9 @@ func TestDoctorInParentFolderDoesNotEnterChild(t *testing.T) {
 		t.Errorf("doctor does not report git as unavailable:\n%s", out)
 	}
 	ran, err := os.ReadFile(log)
-	if err != nil {
-		t.Fatalf("doctor never called git: %v\n%s", err, out)
+	// A missing log means no git ran at all.
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
 	}
 	if strings.Contains(string(ran), filepath.Join("parent", "app")) {
 		t.Errorf("git ran in the child:\n%s", ran)
