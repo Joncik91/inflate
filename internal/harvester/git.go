@@ -13,6 +13,11 @@ import (
 	"time"
 )
 
+// gitBudget bounds the preflight and, separately, the commands after it. A git
+// process can take more than 100ms to start on Windows, and a command cut off
+// by the deadline drops its section from the context without an error.
+const gitBudget = 5 * time.Second
+
 // CollectGit is the harvester hot path. Use DiagnoseGit when you need the
 // underlying error (e.g. `inflate doctor`).
 func CollectGit(dir string) (string, bool) {
@@ -35,7 +40,7 @@ func DiagnoseGit(dir string) (string, bool, error) {
 	if _, err := exec.LookPath("git"); err != nil {
 		return "", false, fmt.Errorf("git not on PATH: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), gitBudget)
 	defer cancel()
 
 	// Let git confirm it accepts this repo (ownership check) before anything
@@ -61,7 +66,7 @@ func DiagnoseGit(dir string) (string, bool, error) {
 	}
 	pairs := append(fixedPairs, derived...)
 
-	ctx, cancel = context.WithTimeout(context.Background(), 500*time.Millisecond)
+	ctx, cancel = context.WithTimeout(context.Background(), gitBudget)
 	defer cancel()
 
 	branch, branchErr := gitRun(ctx, dir, pairs, "rev-parse", "--abbrev-ref", "HEAD")
