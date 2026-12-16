@@ -30,8 +30,8 @@ const redactedToken = "[REDACTED]"
 // editor buffers and Claude Code JSONL transcripts, where keys routinely
 // abut a word character: concatenated env dumps ("FOO=barsk-ant-..."),
 // base64-ish blobs, log lines written without separators, and flattened
-// JSON. (The AWS pattern below was never anchored and never had the bug,
-// which is what isolated the anchor as the cause.)
+// JSON. (AKIA, the long-standing AWS pattern, is still unanchored; the
+// newer AWS session-key pattern is anchored.)
 //
 // The anchor is therefore dropped wherever it is not load-bearing, which
 // is decided per pattern rather than uniformly, because the cost of
@@ -85,6 +85,28 @@ var scrubPatterns = []*regexp.Regexp{
 	// either. The three length floors, not the anchors, are what keep an
 	// ordinary dotted identifier or version string from matching.
 	regexp.MustCompile(`eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`),
+	// Stripe-style prefixed keys. Left word boundary so a jammed prefix
+	// ("Xsk_test_...", "7rk_live_...") or an identifier ending in
+	// "task"/"desk" never matches.
+	regexp.MustCompile(`\b(?:sk|rk)_(?:live|test|prod)_[A-Za-z0-9]{10,}`),
+	regexp.MustCompile(`\bwhsec_[A-Za-z0-9]{16,}`),
+	// AWS temporary/role session keys. The body alphabet is [A-Z2-7]
+	// (base32-ish), unlike AKIA's [0-9A-Z] above.
+	regexp.MustCompile(`\b(?:ASIA|ABIA|ACCA|A3T[A-Z0-9])[A-Z2-7]{16}`),
+	// GitLab personal access token. "glpat-short" fails the 20-char floor.
+	regexp.MustCompile(`\bglpat-[A-Za-z0-9_-]{20,}`),
+	// Hugging Face token: fixed 34-letter body, so "hf_hub_download" and any
+	// other hf_-prefixed identifier never reach it.
+	regexp.MustCompile(`\bhf_[A-Za-z]{34}`),
+	// Groq key: fixed 52-char body.
+	regexp.MustCompile(`\bgsk_[A-Za-z0-9]{52}`),
+	// SendGrid API key: SG.<16-32>.<16-64>, alnum with - and _ in both
+	// bodies. "SG.foo.bar" fails the length floors on both segments.
+	regexp.MustCompile(`\bSG\.[A-Za-z0-9_-]{16,32}\.[A-Za-z0-9_-]{16,64}`),
+	// Telegram bot token: <8-10 digits>:<35 token chars>. The colon pivot
+	// plus length floors keep "12345:6789" and any host:port pair out.
+	// Deliberately not left-anchored: tokens follow "bot" in URLs.
+	regexp.MustCompile(`[0-9]{8,10}:[A-Za-z0-9_-]{35}`),
 }
 
 // skJammedPattern covers the one case the anchored sk- pattern above
