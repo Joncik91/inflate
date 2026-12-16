@@ -19,4 +19,5 @@ func TestExportFixtures(t *testing.T) {
 	mustMkdir(t, out)
 	gitSandbox(t)
 	newFsmonitorRepo(t, out)
+	newFilterRepo(t, out)
 }

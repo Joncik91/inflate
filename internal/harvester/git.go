@@ -171,6 +171,7 @@ var (
 	errNoGitDir            = errors.New("no .git entry")
 	errOverrideNotHonoured = errors.New("override not honoured")
 	errGitRefused          = errors.New("git refused")
+	errTooManyFilters      = errors.New("too many filter drivers in the repository config")
 )
 
 // fixedPairs pins settings the repo must not override: no monitor hook,
@@ -207,10 +208,49 @@ func gitEnv(pairs []gitPair) []string {
 }
 
 // derivePairs reads the repo's parsed config listing and returns extra config
-// pairs to pin on top of fixedPairs. It adds nothing yet; later slices add
-// rules here.
+// pairs to pin on top of fixedPairs. For every filter.<name>.<var> key whose
+// record scope is "local" or "worktree" (the leading "filter" compared
+// case-insensitively; <name> is everything between the first and last dot,
+// kept byte for byte, including the empty name of [filter ""]; keys with
+// only one dot have no name and are ignored),
+// it pins the filter driver to a no-op by returning, per distinct name in
+// order of first appearance: filter.<name>.clean="", smudge="",
+// process="", required="false". More than 64 distinct names yields
+// errTooManyFilters and a nil slice.
 func derivePairs(recs []configRecord) ([]gitPair, error) {
-	return nil, nil
+	seen := map[string]bool{}
+	var names []string
+	for _, r := range recs {
+		if r.Scope != "local" && r.Scope != "worktree" {
+			continue
+		}
+		first := strings.Index(r.Key, ".")
+		last := strings.LastIndex(r.Key, ".")
+		if first < 0 || first == last {
+			continue
+		}
+		if !strings.EqualFold(r.Key[:first], "filter") {
+			continue
+		}
+		name := r.Key[first+1 : last]
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		names = append(names, name)
+	}
+	if len(names) > 64 {
+		return nil, errTooManyFilters
+	}
+	var out []gitPair
+	for _, name := range names {
+		out = append(out,
+			gitPair{"filter." + name + ".clean", ""},
+			gitPair{"filter." + name + ".smudge", ""},
+			gitPair{"filter." + name + ".process", ""},
+			gitPair{"filter." + name + ".required", "false"})
+	}
+	return out, nil
 }
 
 // parseConfigList reads the NUL-framed output of `config --list -z
