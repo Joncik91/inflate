@@ -4,7 +4,7 @@
 
 # Inflate
 
-[![Go 1.25+](https://img.shields.io/badge/go-1.25%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+[![Go 1.26.12+](https://img.shields.io/badge/go-1.26.12%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-E8954A.svg)](LICENSE)
 [![BYO model](https://img.shields.io/badge/bring%20your%20own-model-E8954A)]()
 [![Anthropic · DeepSeek · OpenAI · Gemini · Ollama](https://img.shields.io/badge/Anthropic%20·%20DeepSeek%20·%20OpenAI%20·%20Gemini%20·%20Ollama-supported-E8954A)]()

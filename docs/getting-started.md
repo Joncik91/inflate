@@ -6,7 +6,7 @@ This walks you from `go install` to your first inflation in about 5 minutes.
 
 Inflate is a single Go binary. Two ways to get it:
 
-**Via `go install`** (requires Go 1.22+):
+**Via `go install`** (requires Go 1.26.12+, or Go 1.21+ which downloads it when GOTOOLCHAIN allows):
 
 ```bash
 go install github.com/Joncik91/inflate@latest
