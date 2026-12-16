@@ -13,7 +13,10 @@ import (
 	"github.com/Joncik91/inflate/internal/config"
 	"github.com/Joncik91/inflate/internal/harvester"
 	"github.com/Joncik91/inflate/internal/provider"
+	"github.com/Joncik91/inflate/internal/textsafe"
 )
+
+var diagnoseGit = harvester.DiagnoseGit
 
 // Doctor runs all startup checks and prints ✓/✗ per check to stdout.
 // Returns process exit code: 0 if everything passes, 1 otherwise.
@@ -31,6 +34,10 @@ func Doctor() int {
 func runDoctor(ping bool) string {
 	var b strings.Builder
 	add := func(ok bool, label, hint string) {
+		// Everything we print is sanitised: labels and hints may carry
+		// raw paths or error text that could contain escape sequences.
+		label = textsafe.Display(label)
+		hint = textsafe.Display(hint)
 		if ok {
 			fmt.Fprintf(&b, "[✓] %s\n", label)
 		} else {
@@ -48,6 +55,18 @@ func runDoctor(ping bool) string {
 		add(false, "profile.toml readable", "first-run wizard will create it")
 	}
 
+	// Stat modes BEFORE LoadConfig/LoadDotenv: those functions tighten the
+	// file modes on load, so stat afterwards would always see 0600.
+	cfgPath := filepath.Join(cfgDir, "config.toml")
+	var cfgExposed, envExposed bool
+	if info, err := os.Stat(cfgPath); err == nil && info.Mode().Perm()&0o077 != 0 {
+		cfgExposed = true
+	}
+	envPath := filepath.Join(cfgDir, ".env")
+	if info, err := os.Stat(envPath); err == nil && info.Mode().Perm()&0o077 != 0 {
+		envExposed = true
+	}
+
 	cfg, cfgErr := config.LoadConfig()
 	if cfgErr == nil {
 		add(true, "config.toml readable + parses", "")
@@ -57,8 +76,9 @@ func runDoctor(ping bool) string {
 		add(false, "config.toml readable + parses", "parse error: "+cfgErr.Error())
 	}
 
-	envPath := filepath.Join(cfgDir, ".env")
-	if fileExists(envPath) {
+	envPath = filepath.Join(cfgDir, ".env")
+	envPresent := fileExists(envPath)
+	if envPresent {
 		add(true, ".env present", "")
 	} else {
 		add(false, ".env present (warn-only)", "fine if your shell already exports the API key env var")
@@ -66,6 +86,24 @@ func runDoctor(ping bool) string {
 
 	if cfgErr == nil {
 		_ = config.LoadDotenv()
+	}
+
+	// SC7: expose-too-much warnings. The loads (LoadConfig, LoadDotenv)
+	// tighten permissions, but that can fail when the file is missing or
+	// unparseable, so re-stat each file now: only claim the permissions
+	// were fixed if it really is private.
+	if runtime.GOOS != "windows" {
+		if cfgExposed && cfgErr == nil && cfg.Provider.APIKey != "" {
+			add(false, "config.toml was readable by other users (warn-only)",
+				fixedPermHint(cfgPath))
+		}
+		if envExposed && envPresent {
+			add(false, ".env was readable by other users (warn-only)",
+				fixedPermHint(envPath))
+		}
+	}
+
+	if cfgErr == nil {
 		p, provErr := provider.NewFromConfig(cfg)
 		if provErr == nil {
 			add(true, "API key resolves", "")
@@ -110,12 +148,12 @@ func runDoctor(ping bool) string {
 		}
 	}
 
-	if _, ok, gErr := harvester.DiagnoseGit(cwd); ok {
+	if _, ok, gErr := diagnoseGit(cwd); ok {
 		add(true, "harvester: git in "+cwd, "")
 	} else {
 		hint := "not a git repo, or run: git config --global --add safe.directory " + cwd
 		if gErr != nil && strings.Contains(gErr.Error(), "dubious ownership") {
-			hint = "git refuses to read this repo as the current user. Run: git config --global --add safe.directory " + cwd
+			hint = "git refuses this folder because another user owns it. Only mark it safe if you trust its contents: git config --global --add safe.directory " + cwd
 		}
 		add(false, "harvester: git — "+flatErr(gErr), hint)
 	}
@@ -157,6 +195,15 @@ func runDoctor(ping bool) string {
 	}
 
 	return b.String()
+}
+
+// fixedPermHint reports whether the loads actually tightened the file to
+// private mode; if it is still exposed, the user needs to chmod by hand.
+func fixedPermHint(path string) string {
+	if info, err := os.Stat(path); err == nil && info.Mode().Perm()&0o077 == 0 {
+		return "permissions are fixed now; rotate the key if others use this machine"
+	}
+	return "run: chmod 600 " + path + "; rotate the key if others use this machine"
 }
 
 // flatErr is errMsg + newline collapse. Some collectors propagate underlying

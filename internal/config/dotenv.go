@@ -66,7 +66,13 @@ func LoadDotenv() error {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
-		return fmt.Errorf("read %s: %w", path, err)
+		var pathErr *os.PathError
+		if errors.As(err, &pathErr) {
+			return fmt.Errorf("read %s: %w", path, pathErr.Err)
+		}
+		// Never echo the parser's message: it can quote the offending
+		// .env line, which may contain a secret value.
+		return fmt.Errorf("read %s: invalid .env syntax", path)
 	}
 	if err := TightenPrivate(path); err != nil {
 		return err
