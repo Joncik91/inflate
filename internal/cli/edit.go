@@ -59,22 +59,16 @@ func pathFor(target string) (string, error) {
 }
 
 // ensureFile creates path with a default template if it doesn't exist.
-// Existing files are left untouched.
+// Existing files keep their contents but are made private (file 0600,
+// config folder 0700).
 func ensureFile(path string) error {
 	if _, err := os.Stat(path); err == nil {
-		return nil
+		return config.TightenPrivate(path)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	mode := os.FileMode(0o644)
 	body := templateFor(filepath.Base(path))
-	if filepath.Base(path) == ".env" {
-		mode = 0o600
-	}
-	return os.WriteFile(path, []byte(body), mode)
+	return config.WritePrivate(path, []byte(body))
 }
 
 func templateFor(basename string) string {

@@ -68,6 +68,9 @@ func LoadDotenv() error {
 		}
 		return fmt.Errorf("read %s: %w", path, err)
 	}
+	if err := TightenPrivate(path); err != nil {
+		return err
+	}
 	secretsMu.Lock()
 	defer secretsMu.Unlock()
 	dotenv = parsed
@@ -112,5 +115,5 @@ func WriteEnvVar(key, value string) error {
 	if !strings.HasSuffix(body, "\n") {
 		body += "\n"
 	}
-	return os.WriteFile(path, []byte(body), 0o600)
+	return WritePrivate(path, []byte(body))
 }
