@@ -1998,21 +1998,35 @@ func TestScrub_PEMNonBodyLineBeforeEnd(t *testing.T) {
 	// input size (1.6MB of shell history or a JSONL transcript) this
 	// scrubber sees routinely: a redaction pass that times out is a
 	// redaction pass that does not run. The END-marker pre-pass index keeps
-	// it linear. The threshold is a hard-coded wall-clock literal, generous
-	// enough not to flake on a loaded machine but far below the ~12s
-	// quadratic behavior it guards against.
+	// it linear. A wall-clock limit failed on slower CI runners under -race,
+	// so this compares two input sizes on the same machine instead: 4x the
+	// input costs about 4x when linear and about 12x when quadratic.
 	t.Run("many stray BEGIN markers stay linear, not quadratic", func(t *testing.T) {
 		if testing.Short() {
 			t.Skip("timing-sensitive")
 		}
-		build := func(tail string) string {
+		// fastest returns the best of three runs, which drops scheduler noise.
+		fastest := func(t *testing.T, markers int, tail string) time.Duration {
 			var b strings.Builder
-			for i := 0; i < 20000; i++ {
+			for i := 0; i < markers; i++ {
 				b.WriteString("-----BEGIN RSA PRIVATE KEY-----\n")
 				b.WriteString("this line is ordinary prose and not body shaped\n")
 			}
 			b.WriteString(tail)
-			return b.String()
+			in := b.String()
+			var best time.Duration
+			for run := 0; run < 3; run++ {
+				start := time.Now()
+				_, hits := Scrub(in)
+				elapsed := time.Since(start)
+				if hits != markers {
+					t.Fatalf("hits = %d, want %d", hits, markers)
+				}
+				if run == 0 || elapsed < best {
+					best = elapsed
+				}
+			}
+			return best
 		}
 		for _, c := range []struct{ name, tail string }{
 			{"no END marker anywhere", ""},
@@ -2021,15 +2035,10 @@ func TestScrub_PEMNonBodyLineBeforeEnd(t *testing.T) {
 			{"one far-away non-matching END marker", "-----END DSA PRIVATE KEY-----\n"},
 		} {
 			t.Run(c.name, func(t *testing.T) {
-				in := build(c.tail)
-				start := time.Now()
-				_, hits := Scrub(in)
-				elapsed := time.Since(start)
-				if hits != 20000 {
-					t.Fatalf("hits = %d, want 20000", hits)
-				}
-				if elapsed > 3*time.Second {
-					t.Errorf("Scrub took %v on %d bytes, want < 3s -- the stray-BEGIN END search went quadratic", elapsed, len(in))
+				small := fastest(t, 5000, c.tail)
+				large := fastest(t, 20000, c.tail)
+				if large > 8*small {
+					t.Errorf("4x the input took %v against %v, more than 8x -- the stray-BEGIN END search went quadratic", large, small)
 				}
 			})
 		}
