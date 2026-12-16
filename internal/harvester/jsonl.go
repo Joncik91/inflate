@@ -43,15 +43,18 @@ func CollectJSONL(dir string) (string, bool) {
 // cwd matches projectDir; if there is no such session, it falls back to the
 // newest JSONL under projectsRoot/<hash>/. The fallback preserves v0.1.1
 // behavior when Claude Code isn't running but the user still wants context.
-func CollectJSONLForSession(projectDir, sessionsDir, projectsRoot string) (string, bool) {
+func CollectJSONLForSession(projectDir, sessionsDir, projectsRoot string) (string, int, bool) {
 	if path, ok, _ := FindActiveSessionJSONL(projectDir, sessionsDir, projectsRoot); ok {
-		out, ok, _ := diagnoseJSONLPath(path)
+		out, n, ok, _ := diagnoseJSONLPath(path)
 		if ok {
-			return out, true
+			return out, n, true
 		}
 	}
-	out, ok, _ := DiagnoseJSONL(filepath.Join(projectsRoot, ProjectDirName(projectDir)))
-	return out, ok
+	if path, ok := newestJSONL(filepath.Join(projectsRoot, ProjectDirName(projectDir))); ok {
+		out, n, ok, _ := diagnoseJSONLPath(path)
+		return out, n, ok
+	}
+	return "", 0, false
 }
 
 // DiagnoseJSONL tails the most-recently-modified *.jsonl file in dir and
@@ -62,16 +65,17 @@ func DiagnoseJSONL(dir string) (string, bool, error) {
 	if !ok {
 		return "", false, fmt.Errorf("no *.jsonl files in %s (Claude Code session not started here yet)", dir)
 	}
-	return diagnoseJSONLPath(path)
+	out, _, ok2, err := diagnoseJSONLPath(path)
+	return out, ok2, err
 }
 
 // diagnoseJSONLPath reads a single JSONL file and renders the same compact
 // context block DiagnoseJSONL produces. Used by CollectJSONLForSession when
 // the active-session picker pinpoints a specific transcript.
-func diagnoseJSONLPath(path string) (string, bool, error) {
+func diagnoseJSONLPath(path string) (string, int, bool, error) {
 	events := readLastEvents(path, maxEvents)
 	if len(events) == 0 {
-		return "", false, fmt.Errorf("%s has no parseable events", path)
+		return "", 0, false, fmt.Errorf("%s has no parseable events", path)
 	}
 
 	// We deliberately drop "recent user prompts" from the summary.
@@ -85,12 +89,15 @@ func diagnoseJSONLPath(path string) (string, bool, error) {
 	files := map[string]struct{}{}
 	traces := []string{}
 	asst := []string{}
+	scrubCount := 0
 
 	for _, e := range events {
 		text := contentToText(e.Message.Content)
 		if text == "" {
 			continue
 		}
+		text, n := Scrub(text)
+		scrubCount += n
 		for _, m := range filePathRE.FindAllString(text, -1) {
 			files[m] = struct{}{}
 		}
@@ -125,7 +132,7 @@ func diagnoseJSONLPath(path string) (string, bool, error) {
 	if len(out) > maxJSONLBytes {
 		out = out[:maxJSONLBytes] + "\n…(truncated)\n"
 	}
-	return out, true, nil
+	return out, scrubCount, true, nil
 }
 
 func newestJSONL(dir string) (string, bool) {

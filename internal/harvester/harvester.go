@@ -118,6 +118,7 @@ func (h *Harvester) collectOnce() {
 	var (
 		profile, git, shell, file, jsonl, procs                    string
 		profileOK, gitOK, shellOK, fileOK, jsonlOK, procsOK         bool
+		redacted                                                   int
 	)
 
 	wg.Add(6)
@@ -140,7 +141,7 @@ func (h *Harvester) collectOnce() {
 	}()
 	go func() {
 		defer wg.Done()
-		jsonl, jsonlOK = CollectJSONLForSession(h.opts.ProjectDir, h.opts.ClaudeSessionsDir, h.opts.ClaudeProjectsRoot)
+		jsonl, redacted, jsonlOK = CollectJSONLForSession(h.opts.ProjectDir, h.opts.ClaudeSessionsDir, h.opts.ClaudeProjectsRoot)
 	}()
 	go func() {
 		defer wg.Done()
@@ -178,6 +179,7 @@ func (h *Harvester) collectOnce() {
 	bundle.Shell, scrubTotal = scrubAdd(bundle.Shell, scrubTotal)
 	bundle.File, scrubTotal = scrubAdd(bundle.File, scrubTotal)
 	bundle.JSONL, scrubTotal = scrubAdd(bundle.JSONL, scrubTotal)
+	scrubTotal += redacted
 	bundle.Redacted = scrubTotal
 
 	h.bundle.Store(&bundle)
