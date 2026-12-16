@@ -69,12 +69,12 @@ func DiagnoseGit(dir string) (string, bool, error) {
 		return "", false, branchErr
 	}
 	log, _ := gitRun(ctx, dir, pairs, "log", "--oneline", "-3")
-	stat, _ := gitRun(ctx, dir, pairs, "diff", "--stat", "--no-ext-diff", "--no-textconv")
-	mods, _ := gitRun(ctx, dir, pairs, "diff", "--name-only", "--no-ext-diff", "--no-textconv")
-	staged, _ := gitRun(ctx, dir, pairs, "diff", "--cached", "--name-only", "--no-ext-diff", "--no-textconv")
+	stat, _ := gitRun(ctx, dir, pairs, "diff", "--ignore-submodules=all", "--stat", "--no-ext-diff", "--no-textconv")
+	mods, _ := gitRun(ctx, dir, pairs, "diff", "--ignore-submodules=all", "--name-only", "--no-ext-diff", "--no-textconv")
+	staged, _ := gitRun(ctx, dir, pairs, "diff", "--ignore-submodules=all", "--cached", "--name-only", "--no-ext-diff", "--no-textconv")
 	// `git status --porcelain` surfaces untracked files (which `git diff`
 	// would miss) without flooding the LLM with the full status header.
-	porcelain, _ := gitRun(ctx, dir, pairs, "status", "--porcelain", "--untracked-files=normal")
+	porcelain, _ := gitRun(ctx, dir, pairs, "status", "--ignore-submodules=all", "--porcelain", "--untracked-files=normal")
 
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "branch: %s\n", strings.TrimSpace(branch))
@@ -171,13 +171,13 @@ var (
 	errNoGitDir            = errors.New("no .git entry")
 	errOverrideNotHonoured = errors.New("override not honoured")
 	errGitRefused          = errors.New("git refused")
-	errTooManyFilters      = errors.New("too many filter drivers in the repository config")
+	errTooManyFilters      = errors.New("too many filter drivers and protocol names in the repository config")
 )
 
 // fixedPairs pins settings the repo must not override: no monitor hook,
 // no signature verification on the log, and this one keeps git diff from
 // rewriting the index.
-var fixedPairs = []gitPair{{"core.fsmonitor", "false"}, {"log.showSignature", "false"}, {"diff.autoRefreshIndex", "false"}}
+var fixedPairs = []gitPair{{"core.fsmonitor", "false"}, {"log.showSignature", "false"}, {"diff.autoRefreshIndex", "false"}, {"protocol.allow", "never"}}
 
 // gitEnvFilter strips inherited GIT_* variables so a parent process cannot
 // redirect git; the three config-location switches stay.
@@ -215,10 +215,17 @@ func gitEnv(pairs []gitPair) []string {
 // only one dot have no name and are ignored),
 // it pins the filter driver to a no-op by returning, per distinct name in
 // order of first appearance: filter.<name>.clean="", smudge="",
-// process="", required="false". More than 64 distinct names yields
-// errTooManyFilters and a nil slice.
+// process="", required="false".
+//
+// It also returns, for every listed key protocol.<name>.allow in any scope
+// other than "command" (system, global, local, worktree; the section
+// "protocol" and the variable "allow" compared case-insensitively), the pair
+// protocol.<name>.allow="never", one pair per distinct name, again in order
+// of first appearance. More than 64 distinct names in total across filter
+// and protocol names yields errTooManyFilters and a nil slice.
 func derivePairs(recs []configRecord) ([]gitPair, error) {
 	seen := map[string]bool{}
+	protoSeen := map[string]bool{}
 	var names []string
 	for _, r := range recs {
 		if r.Scope != "local" && r.Scope != "worktree" {
@@ -239,7 +246,27 @@ func derivePairs(recs []configRecord) ([]gitPair, error) {
 		seen[name] = true
 		names = append(names, name)
 	}
-	if len(names) > 64 {
+	var protoNames []string
+	for _, r := range recs {
+		if r.Scope == "command" {
+			continue
+		}
+		first := strings.Index(r.Key, ".")
+		last := strings.LastIndex(r.Key, ".")
+		if first < 0 || first == last {
+			continue
+		}
+		if !strings.EqualFold(r.Key[:first], "protocol") || !strings.EqualFold(r.Key[last+1:], "allow") {
+			continue
+		}
+		name := r.Key[first+1 : last]
+		if protoSeen[name] {
+			continue
+		}
+		protoSeen[name] = true
+		protoNames = append(protoNames, name)
+	}
+	if len(names)+len(protoNames) > 64 {
 		return nil, errTooManyFilters
 	}
 	var out []gitPair
@@ -249,6 +276,9 @@ func derivePairs(recs []configRecord) ([]gitPair, error) {
 			gitPair{"filter." + name + ".smudge", ""},
 			gitPair{"filter." + name + ".process", ""},
 			gitPair{"filter." + name + ".required", "false"})
+	}
+	for _, name := range protoNames {
+		out = append(out, gitPair{"protocol." + name + ".allow", "never"})
 	}
 	return out, nil
 }

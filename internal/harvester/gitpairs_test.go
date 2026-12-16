@@ -29,7 +29,7 @@ func TestGitHardenEveryCallCarriesFixedPairs(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := filepath.Join(root, "env.log")
-	fakeGit(t, root, "echo \"$GIT_CONFIG_COUNT $GIT_CONFIG_KEY_0=$GIT_CONFIG_VALUE_0 $GIT_CONFIG_KEY_1=$GIT_CONFIG_VALUE_1 $GIT_CONFIG_KEY_2=$GIT_CONFIG_VALUE_2\" >> '"+log+"'\nexec '"+real+"' \"$@\"")
+	fakeGit(t, root, "echo \"$GIT_CONFIG_COUNT $GIT_CONFIG_KEY_0=$GIT_CONFIG_VALUE_0 $GIT_CONFIG_KEY_1=$GIT_CONFIG_VALUE_1 $GIT_CONFIG_KEY_2=$GIT_CONFIG_VALUE_2 $GIT_CONFIG_KEY_3=$GIT_CONFIG_VALUE_3\" >> '"+log+"'\nexec '"+real+"' \"$@\"")
 	if _, ok := CollectGit(repo); !ok {
 		t.Fatal("ok=false")
 	}
@@ -41,7 +41,7 @@ func TestGitHardenEveryCallCarriesFixedPairs(t *testing.T) {
 	if len(lines) != 8 {
 		t.Fatalf("git ran %d times, want 8", len(lines))
 	}
-	want := "3 core.fsmonitor=false log.showSignature=false diff.autoRefreshIndex=false"
+	want := "4 core.fsmonitor=false log.showSignature=false diff.autoRefreshIndex=false protocol.allow=never"
 	for i, line := range lines {
 		if line != want {
 			t.Errorf("call %d: %q, want %q", i+1, line, want)

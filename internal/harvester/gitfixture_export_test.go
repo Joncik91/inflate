@@ -20,4 +20,5 @@ func TestExportFixtures(t *testing.T) {
 	gitSandbox(t)
 	newFsmonitorRepo(t, out)
 	newFilterRepo(t, out)
+	newSSHPromisorRepo(t, out)
 }

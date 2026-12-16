@@ -224,7 +224,7 @@ func TestGitHardenReadsLinkedWorktree(t *testing.T) {
 	}
 }
 
-const listExample = "local\x00x.multi\na\nb\x00local\x00x.flag\x00command\x00core.fsmonitor\nfalse\x00command\x00log.showsignature\nfalse\x00command\x00diff.autorefreshindex\nfalse\x00"
+const listExample = "local\x00x.multi\na\nb\x00local\x00x.flag\x00command\x00core.fsmonitor\nfalse\x00command\x00log.showsignature\nfalse\x00command\x00diff.autorefreshindex\nfalse\x00command\x00protocol.allow\nnever\x00"
 
 func TestParseConfigListByteExample(t *testing.T) {
 	want := []configRecord{
@@ -233,12 +233,13 @@ func TestParseConfigListByteExample(t *testing.T) {
 		{"command", "core.fsmonitor", "false", true},
 		{"command", "log.showsignature", "false", true},
 		{"command", "diff.autorefreshindex", "false", true},
+		{"command", "protocol.allow", "never", true},
 	}
 	recs, err := parseConfigList([]byte(listExample))
 	if err != nil || !slices.Equal(recs, want) {
 		t.Fatalf("recs=%#v err=%v", recs, err)
 	}
-	pairs := []gitPair{{"core.fsmonitor", "false"}, {"log.showSignature", "false"}, {"diff.autoRefreshIndex", "false"}}
+	pairs := []gitPair{{"core.fsmonitor", "false"}, {"log.showSignature", "false"}, {"diff.autoRefreshIndex", "false"}, {"protocol.allow", "never"}}
 	if !slices.Equal(fixedPairs, pairs) {
 		t.Errorf("fixedPairs = %v, want %v", fixedPairs, pairs)
 	}
@@ -273,11 +274,12 @@ func refRecords(stream string) []configRecord {
 
 func TestParseConfigListGenerated(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
-	pairs := []gitPair{{"core.fsmonitor", "false"}, {"log.showSignature", "false"}, {"diff.autoRefreshIndex", "false"}}
+	pairs := []gitPair{{"core.fsmonitor", "false"}, {"log.showSignature", "false"}, {"diff.autoRefreshIndex", "false"}, {"protocol.allow", "never"}}
 	scopes := []string{"system", "global", "local", "worktree", "command"}
 	keys := []string{"user.name", "x.flag", `filter.a b.clean`, `filter.L="q".smudge`, "protocol.ext.allow", "protocol.allow", "url.é/ü.insteadof", "core.pager"}
 	values := []string{"", "v", "false", "a b", "k=v", `"q"`, "é", "\r\t", " trailing "}
-	fixedKeys := []string{"core.fsmonitor", "log.showsignature", "diff.autorefreshindex"}
+	fixedKeys := []string{"core.fsmonitor", "log.showsignature", "diff.autorefreshindex", "protocol.allow"}
+	fixedValue := map[string]string{"core.fsmonitor": "false", "log.showsignature": "false", "diff.autorefreshindex": "false", "protocol.allow": "never"}
 	pick := func(list []string) string { return list[rng.Intn(len(list))] }
 	value := func() string {
 		if rng.Intn(10) < 3 {
@@ -312,7 +314,7 @@ func TestParseConfigListGenerated(t *testing.T) {
 				last = scopes[rng.Intn(4)]
 			}
 			for _, key := range fixedKeys {
-				parts = append(parts, pick(scopes)+"\x00"+key+"\nfalse\x00", last+"\x00"+key+"\nfalse\x00")
+				parts = append(parts, pick(scopes)+"\x00"+key+"\n"+fixedValue[key]+"\x00", last+"\x00"+key+"\n"+fixedValue[key]+"\x00")
 			}
 		}
 		stream := strings.Join(parts, "")
@@ -329,7 +331,7 @@ func TestParseConfigListGenerated(t *testing.T) {
 					last = &want[i]
 				}
 			}
-			ok = ok && last != nil && last.Scope == "command" && last.HasValue && last.Value == "false"
+			ok = ok && last != nil && last.Scope == "command" && last.HasValue && last.Value == fixedValue[key]
 		}
 		err = checkFixed(got, pairs)
 		if (err == nil) != ok || (err != nil && !errors.Is(err, errOverrideNotHonoured)) {
