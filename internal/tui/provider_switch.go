@@ -11,6 +11,7 @@ import (
 	"github.com/Joncik91/inflate/internal/config"
 	"github.com/Joncik91/inflate/internal/intake"
 	"github.com/Joncik91/inflate/internal/provider"
+	"github.com/Joncik91/inflate/internal/textsafe"
 )
 
 // probeForTest and ollamaURLForTest are seams for unit tests. Production
@@ -115,7 +116,7 @@ func (m Model) cycleProvider() (tea.Model, tea.Cmd) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		if err := newProv.Validate(ctx); err != nil {
 			cancel()
-			m.toast = "ollama: " + err.Error()
+			m.toast = textsafe.OneLine("ollama: " + err.Error())
 			return m, clearToastAfter(toastDuration)
 		}
 		cancel()
@@ -133,8 +134,8 @@ func (m Model) cycleProvider() (tea.Model, tea.Cmd) {
 	if next.cfg.Kind == "ollama" {
 		suffix = " — first inflate may take 30-60s to load model"
 	}
-	m.toast = fmt.Sprintf("switched to %s ✓ (%d/%d) %s",
-		newProv.Name(), nextIdx+1, len(cycle), suffix)
+	m.toast = textsafe.OneLine(fmt.Sprintf("switched to %s ✓ (%d/%d) %s",
+		newProv.Name(), nextIdx+1, len(cycle), suffix))
 	return m, clearToastAfter(toastDuration)
 }
 

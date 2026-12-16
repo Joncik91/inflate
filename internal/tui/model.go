@@ -11,6 +11,7 @@ import (
 	"github.com/Joncik91/inflate/internal/inflater"
 	"github.com/Joncik91/inflate/internal/output"
 	"github.com/Joncik91/inflate/internal/provider"
+	"github.com/Joncik91/inflate/internal/textsafe"
 )
 
 const (
@@ -43,6 +44,10 @@ type Model struct {
 	stale          bool // preview no longer matches current seed
 	inflightID     int
 	cancelInflight context.CancelFunc
+
+	// pendingUTF8 holds a trailing incomplete UTF-8 sequence from the last
+	// chunk, so a rune split across chunk boundaries is not corrupted.
+	pendingUTF8 []byte
 
 	// Feedback split into two channels:
 	// - toast      transient (1.5s) confirmations like "copied ✓"
@@ -147,12 +152,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.ReqID != m.inflightID {
 			return m, nil // stale chunk from a cancelled run
 		}
-		m.preview += msg.Text
+		m.pendingUTF8 = append(m.pendingUTF8, msg.Text...)
+		if n := trailingIncompleteUTF8(m.pendingUTF8); n > 0 {
+			m.preview += textsafe.Display(string(m.pendingUTF8[:len(m.pendingUTF8)-n]))
+			m.pendingUTF8 = append(m.pendingUTF8[:0], m.pendingUTF8[len(m.pendingUTF8)-n:]...)
+		} else {
+			m.preview += textsafe.Display(string(m.pendingUTF8))
+			m.pendingUTF8 = m.pendingUTF8[:0]
+		}
 		m.inflating = false // first chunk: preview itself is the indicator
 		return m, nil
 
 	case inflateDoneMsg:
 		if msg.ReqID == m.inflightID {
+			if len(m.pendingUTF8) > 0 {
+				m.preview += textsafe.Display(string(m.pendingUTF8))
+				m.pendingUTF8 = nil
+			}
 			m.stale = false
 			m.inflating = false
 			m.cancelInflight = nil
@@ -161,7 +177,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case inflateFailMsg:
 		if msg.ReqID == m.inflightID {
-			m.errBanner = "inflate failed: " + msg.Err
+			if len(m.pendingUTF8) > 0 {
+				m.preview += textsafe.Display(string(m.pendingUTF8))
+				m.pendingUTF8 = nil
+			}
+			m.errBanner = "inflate failed: " + textsafe.Display(msg.Err)
 			m.inflating = false
 		}
 		return m, nil
@@ -175,6 +195,38 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	return m, nil
+}
+
+// trailingIncompleteUTF8 reports how many trailing bytes of b form an
+// incomplete (truncated) UTF-8 sequence — at most 3. Those bytes belong to
+// a rune that may continue in the next chunk and must not be displayed yet.
+func trailingIncompleteUTF8(b []byte) int {
+	for i := len(b) - 1; i >= 0 && i >= len(b)-3; i-- {
+		c := b[i]
+		if c < 0x80 {
+			return 0
+		}
+		if c&0xC0 == 0x80 {
+			continue // continuation byte, keep scanning back
+		}
+		// Lead byte: how many bytes should this rune occupy in total?
+		var need int
+		switch {
+		case c&0xE0 == 0xC0:
+			need = 2
+		case c&0xF0 == 0xE0:
+			need = 3
+		case c&0xF8 == 0xF0:
+			need = 4
+		default:
+			return 0 // invalid lead byte; Display will turn it into U+FFFD
+		}
+		if len(b)-i < need {
+			return len(b) - i
+		}
+		return 0
+	}
+	return 0
 }
 
 func (m Model) handleKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -226,6 +278,7 @@ func (m Model) handleKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.seed = ""
 		m.preview = ""
+		m.pendingUTF8 = m.pendingUTF8[:0]
 		m.stale = false
 		return m, nil
 	case "tab":
@@ -289,6 +342,7 @@ func (m Model) startInflation() (tea.Model, tea.Cmd) {
 	}
 	m.inflightID++
 	m.preview = ""
+	m.pendingUTF8 = m.pendingUTF8[:0]
 	m.stale = false
 	m.errBanner = ""
 

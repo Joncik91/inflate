@@ -6,6 +6,8 @@ import (
 
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/Joncik91/inflate/internal/textsafe"
 )
 
 func (m Model) View() string {
@@ -252,7 +254,7 @@ func renderStatus(m Model) string {
 	if present == "" {
 		present = "no context yet"
 	}
-	primary := fmt.Sprintf("Using %s  ·  %s", present, m.provider.Name())
+	primary := textsafe.OneLine(fmt.Sprintf("Using %s  ·  %s", present, m.provider.Name()))
 	if m.bundle.Redacted > 0 {
 		primary = fmt.Sprintf("%s  ·  %d redactions", primary, m.bundle.Redacted)
 	}
@@ -273,7 +275,7 @@ func renderStatus(m Model) string {
 		}
 		count := fmt.Sprintf("Hint: %d git repos in subdirs — relaunch from one for full context",
 			len(m.bundle.NeighborRepos))
-		names := "  → " + strings.Join(repos, ", ")
+		names := "  → " + textsafe.OneLine(strings.Join(repos, ", "))
 		out = out + "\n" + statusStyleWarn.Render(count) + "\n" + statusStyleWarn.Render(names)
 	}
 
