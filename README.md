@@ -83,13 +83,13 @@ Two implications:
    pattern-based secret scrubber over the profile, git, shell history,
    open-file and Claude Code session sections, replacing matches with
    `[REDACTED]`. It is best-effort: it catches only the credential shapes it
-   knows, and it does not scan the text you type. The latest release, v0.1.4,
-   has a much narrower scrubber (AWS access keys, `sk-` keys, `Bearer`,
-   `password=` and `token=` values) and misses, for example, a bare GitHub
-   token; the broader one is on `main` and not yet released. Do not rely on
-   either. If your codebase or shell history is sensitive, point inflate at a
-   self-hosted endpoint (Ollama, an internal OpenAI-compatible gateway) rather
-   than a third-party SaaS.
+   knows, and it does not scan the text you type. Releases up to v0.1.4 have
+   a much narrower scrubber (AWS access keys, `sk-` keys, `Bearer`,
+   `password=` and `token=` values) and miss, for example, a bare GitHub
+   token, so use v0.1.5 or later. Do not rely on it alone. If your codebase or
+   shell history is sensitive, point inflate at a self-hosted endpoint
+   (Ollama, an internal OpenAI-compatible gateway) rather than a third-party
+   SaaS.
 2. **Your provider's data-retention policy is the relevant one.** Inflate
    keeps no copies — it streams the inflated prompt to your clipboard and
    forgets — but the LLM endpoint you chose may log, train on, or retain
@@ -100,7 +100,7 @@ the recommended default for proprietary work.
 
 ## Status
 
-v0.1.4 — native Ollama provider, in-TUI provider switcher, downstream-assistant prompt framing, plus correctness fixes for slow local-model streaming. Built on v0.1.3 / v0.1.2 / v0.1.1 / v0. PTY wrapper for watch-as-you-type still deferred.
+v0.1.5 — much broader secret scrubbing (vendor key shapes, private-key blocks, connection strings, JWTs, credential assignments) and Anthropic examples updated to the Claude 5 family, Haiku 5.5 by default. v0.1.4 added the native Ollama provider, in-TUI provider switcher, downstream-assistant prompt framing, plus correctness fixes for slow local-model streaming. Built on v0.1.3 / v0.1.2 / v0.1.1 / v0. PTY wrapper for watch-as-you-type still deferred.
 
 ## Contributing
 
