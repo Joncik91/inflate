@@ -64,9 +64,10 @@ func main() {
 		logger.Warn("clipboard init failed", "err", err)
 	}
 
-	// Load .env into the process environment so the provider factory's
-	// os.Getenv lookup works without the user sourcing anything. Real env
-	// vars already set in the shell take precedence (CI-friendly).
+	// Load .env into an in-memory secret map so the provider factory's
+	// LookupSecret works without the user sourcing anything, and without
+	// leaking the key to child processes. Real env vars already set in the
+	// shell take precedence (CI-friendly).
 	if err := config.LoadDotenv(); err != nil {
 		logger.Warn("load .env", "err", err)
 	}
@@ -94,8 +95,8 @@ func main() {
 				fatal("save .env: %v", err)
 			}
 			// Make the key visible to this process immediately so we don't
-			// have to spawn a fresh shell.
-			_ = os.Setenv(setup.APIKeyName, setup.APIKeyValue)
+			// have to spawn a fresh shell. Kept in memory only.
+			config.SetSecret(setup.APIKeyName, setup.APIKeyValue)
 		}
 		profile = setup.Profile
 		fmt.Printf("\n✓ profile saved to %s\n✓ config  saved to %s\n",

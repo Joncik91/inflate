@@ -16,7 +16,7 @@ func TestLoadDotenvMissingFileNoError(t *testing.T) {
 	}
 }
 
-func TestLoadDotenvExportsValues(t *testing.T) {
+func TestLoadDotenvKeepsValuesPrivate(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	if err := os.MkdirAll(filepath.Join(dir, "inflate"), 0o755); err != nil {
@@ -31,8 +31,11 @@ func TestLoadDotenvExportsValues(t *testing.T) {
 	if err := LoadDotenv(); err != nil {
 		t.Fatal(err)
 	}
-	if got := os.Getenv("DEEPSEEK_API_KEY"); got != "sk-test123" {
-		t.Errorf("DEEPSEEK_API_KEY = %q, want sk-test123", got)
+	if got, ok := LookupSecret("DEEPSEEK_API_KEY"); !ok || got != "sk-test123" {
+		t.Errorf("LookupSecret = %q, %v, want sk-test123", got, ok)
+	}
+	if got := os.Getenv("DEEPSEEK_API_KEY"); got != "" {
+		t.Errorf("DEEPSEEK_API_KEY reached the process environment: %q", got)
 	}
 }
 
@@ -50,7 +53,7 @@ func TestLoadDotenvDoesNotOverwrite(t *testing.T) {
 	if err := LoadDotenv(); err != nil {
 		t.Fatal(err)
 	}
-	if got := os.Getenv("FOO"); got != "preexisting" {
+	if got, _ := LookupSecret("FOO"); got != "preexisting" {
 		t.Errorf("FOO = %q, want preexisting (real env should win)", got)
 	}
 }

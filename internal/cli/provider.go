@@ -52,7 +52,7 @@ func SwitchProvider() int {
 			fmt.Fprintln(os.Stderr, "save .env:", err)
 			return 1
 		}
-		_ = os.Setenv(keyName, keyVal)
+		config.SetSecret(keyName, keyVal)
 		fmt.Printf("\n✓ provider switched to %s\n", prov.Kind)
 		fmt.Printf("✓ key saved to %s (mode 0600)\n", filepath.Join(config.ConfigDir(), ".env"))
 	} else {
