@@ -54,7 +54,7 @@ That's it. [Full getting-started guide →](docs/getting-started.md)
 
 ## Highlights
 
-- **Real context, not pasted boilerplate.** Reads your `git status`, shell history, open editor file, recent Claude Code session, and running dev tools in parallel.
+- **Real context, not pasted boilerplate.** Reads your `git status`, shell history, the paths of open or recently changed files, recent Claude Code session, and running dev tools in parallel.
 - **Bring your own model.** Anthropic, DeepSeek, OpenAI-compatible, Google Gemini, or local Ollama. [Provider setup →](docs/providers.md)
 - **Switch providers live.** `?` then `p` cycles between cloud and any installed local Ollama model. No restart.
 - **Streams the inflated prompt** as it generates. Errors sit in a banner until you ack them — no flashed-by 1.5s toasts.
@@ -71,22 +71,23 @@ That's it. [Full getting-started guide →](docs/getting-started.md)
 ## Security
 
 Inflate harvests **everything that makes a useful prompt** — `git status`,
-recent shell history, the file open in your editor, the current Claude Code
-session transcript, and any running dev tools — then sends that bundle to the
+recent shell history, the paths of files open in your editor or recently
+changed, short excerpts of the current Claude Code session transcript, and any
+running dev tools — then sends that bundle to the
 LLM provider you've configured.
 
 Two implications:
 
 1. **Treat the harvested bundle as you would a code-review send-off.**
-   It includes file paths, partial source, and whatever landed in shell
-   history or untracked working-tree changes. Before sending, inflate runs a
+   It includes file paths and names (not file contents), session excerpts that
+   may quote code or errors, and whatever landed in shell history. Before sending, inflate runs a
    pattern-based secret scrubber over the profile, git, shell history,
    open-file and Claude Code session sections, replacing matches with
    `[REDACTED]`. It is best-effort: it catches only the credential shapes it
    knows, and it does not scan the text you type. Releases up to v0.1.4 have
    a much narrower scrubber (AWS access keys, `sk-` keys, `Bearer`,
    `password=` and `token=` values) and miss, for example, a bare GitHub
-   token, so use v0.1.5 or later. Do not rely on it alone. If your codebase or
+   token, so use v0.1.6 or later. Do not rely on it alone. If your codebase or
    shell history is sensitive, point inflate at a self-hosted endpoint
    (Ollama, an internal OpenAI-compatible gateway) rather than a third-party
    SaaS.
@@ -100,7 +101,7 @@ the recommended default for proprietary work.
 
 ## Status
 
-v0.1.5 — much broader secret scrubbing (vendor key shapes, private-key blocks, connection strings, JWTs, credential assignments) and Anthropic examples updated to the Claude 5 family, Haiku 5.5 by default. v0.1.4 added the native Ollama provider, in-TUI provider switcher, downstream-assistant prompt framing, plus correctness fixes for slow local-model streaming. Built on v0.1.3 / v0.1.2 / v0.1.1 / v0. PTY wrapper for watch-as-you-type still deferred.
+v0.1.6 — a hardening release: git runs only in the project's own `.git` with repository settings overridden, `.env` keys stay inside Inflate, private file modes, and wider secret scrubbing. Building needs Go 1.26.12 or newer. v0.1.5 added much broader secret scrubbing (vendor key shapes, private-key blocks, connection strings, JWTs, credential assignments) and Anthropic examples updated to the Claude 5 family, Haiku 5.5 by default. v0.1.4 added the native Ollama provider, in-TUI provider switcher, downstream-assistant prompt framing, plus correctness fixes for slow local-model streaming. Built on v0.1.3 / v0.1.2 / v0.1.1 / v0. PTY wrapper for watch-as-you-type still deferred.
 
 ## Contributing
 

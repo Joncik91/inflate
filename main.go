@@ -104,7 +104,7 @@ func main() {
 		if setup.APIKeyValue != "" {
 			fmt.Printf("✓ key     saved to %s (mode 0600)\n", filepath.Join(config.ConfigDir(), ".env"))
 			fmt.Println("\nInflate will read these on every launch — no shell setup needed.")
-			fmt.Println("To rotate the key later: inflate config edit env")
+			fmt.Println("To rotate the key later: inflate config env")
 		} else {
 			fmt.Println("(no API key needed for this provider)")
 			fmt.Println("\nInflate will read these on every launch — no shell setup needed.")
@@ -125,7 +125,7 @@ func main() {
 	cfg, err := config.LoadConfig()
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			fatal("no config.toml found at %s. Run `inflate config edit` or re-run for the wizard.", config.ConfigDir())
+			fatal("no config.toml found at %s. Run `inflate config` or re-run for the wizard.", config.ConfigDir())
 		}
 		fatal("config: %v", err)
 	}

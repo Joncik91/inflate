@@ -71,7 +71,7 @@ func runDoctor(ping bool) string {
 	if cfgErr == nil {
 		add(true, "config.toml readable + parses", "")
 	} else if os.IsNotExist(cfgErr) {
-		add(false, "config.toml readable + parses", "missing — run wizard or `inflate config edit`")
+		add(false, "config.toml readable + parses", "missing — run wizard or `inflate config`")
 	} else {
 		add(false, "config.toml readable + parses", "parse error: "+cfgErr.Error())
 	}

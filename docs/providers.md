@@ -4,7 +4,7 @@ Inflate uses one LLM per launch (the one in `~/.config/inflate/config.toml`). Yo
 
 - **From inside the TUI:** press `?` then `p` to cycle between your saved provider and any installed local Ollama model.
 - **From the shell:** `inflate config provider` re-runs the provider step of the wizard.
-- **By editing TOML:** `inflate config edit` opens `config.toml` in `$EDITOR`.
+- **By editing TOML:** `inflate config` opens `config.toml` in `$EDITOR`.
 
 ## API key resolution order
 
@@ -85,7 +85,7 @@ The cycle starts with whatever was in `config.toml` at boot, then walks each cha
 
 ## Troubleshooting per provider
 
-**Cloud — "API key resolves" `[✗]` in `inflate doctor`:** the env var isn't set or `.env` is empty. Run `inflate config edit env` and paste the key.
+**Cloud — "API key resolves" `[✗]` in `inflate doctor`:** the env var isn't set or `.env` is empty. Run `inflate config env` and paste the key.
 
 **Cloud — "provider ping" `[✗]` with a 401:** key is invalid. Check the dashboard.
 

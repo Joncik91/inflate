@@ -45,6 +45,6 @@ func NewFromConfig(c config.Config) (Provider, error) {
 	case "ollama":
 		return NewOllama(c.Provider.Model, c.Provider.BaseURL), nil
 	default:
-		return nil, fmt.Errorf("unknown provider kind %q (try `inflate doctor` or `inflate config edit`)", c.Provider.Kind)
+		return nil, fmt.Errorf("unknown provider kind %q (try `inflate doctor` or `inflate config`)", c.Provider.Kind)
 	}
 }

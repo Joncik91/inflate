@@ -52,7 +52,7 @@ You don't need to source anything in your shell. Inflate reads `.env` itself on 
 To rotate the key later:
 
 ```bash
-inflate config edit env       # edit the .env in $EDITOR
+inflate config env       # edit the .env in $EDITOR
 inflate config provider       # re-run the provider step of the wizard
 ```
 
@@ -103,7 +103,7 @@ That runs every startup check (config readable, key resolves, provider ping, `xc
 Most issues fall into:
 
 - **"no JSONL detected"** — Claude Code hasn't been launched in this directory yet, or `claude_projects_dir` is set wrong. Open `claude` once, then re-run `inflate`.
-- **"API key resolves" `[✗]`** — your env var isn't set or `.env` is empty. Run `inflate config edit env`.
+- **"API key resolves" `[✗]`** — your env var isn't set or `.env` is empty. Run `inflate config env`.
 - **"provider ping" `[✗]`** — your network or API key is bad. The error tells you which.
 - **"xclip not installed"** — install it (Linux only).
 
