@@ -149,7 +149,11 @@ func runDoctor(ping bool) string {
 	}
 
 	if _, ok, gErr := diagnoseGit(cwd); ok {
-		add(true, "harvester: git in "+cwd, "")
+		if gErr != nil {
+			add(false, "harvester: git incomplete (warn-only)", flatErr(gErr))
+		} else {
+			add(true, "harvester: git in "+cwd, "")
+		}
 	} else {
 		hint := "not a git repo, or run: git config --global --add safe.directory " + cwd
 		if gErr != nil && strings.Contains(gErr.Error(), "dubious ownership") {

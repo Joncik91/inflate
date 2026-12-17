@@ -73,13 +73,32 @@ func DiagnoseGit(dir string) (string, bool, error) {
 	if branchErr != nil {
 		return "", false, branchErr
 	}
-	log, _ := gitRun(ctx, dir, pairs, "log", "--oneline", "-3")
-	stat, _ := gitRun(ctx, dir, pairs, "diff", "--ignore-submodules=all", "--stat", "--no-ext-diff", "--no-textconv")
-	mods, _ := gitRun(ctx, dir, pairs, "diff", "--ignore-submodules=all", "--name-only", "--no-ext-diff", "--no-textconv")
-	staged, _ := gitRun(ctx, dir, pairs, "diff", "--ignore-submodules=all", "--cached", "--name-only", "--no-ext-diff", "--no-textconv")
+	log, logErr := gitRun(ctx, dir, pairs, "log", "--oneline", "-3")
+	stat, statErr := gitRun(ctx, dir, pairs, "diff", "--ignore-submodules=all", "--stat", "--no-ext-diff", "--no-textconv")
+	mods, modsErr := gitRun(ctx, dir, pairs, "diff", "--ignore-submodules=all", "--name-only", "--no-ext-diff", "--no-textconv")
+	staged, stagedErr := gitRun(ctx, dir, pairs, "diff", "--ignore-submodules=all", "--cached", "--name-only", "--no-ext-diff", "--no-textconv")
 	// `git status --porcelain` surfaces untracked files (which `git diff`
 	// would miss) without flooding the LLM with the full status header.
-	porcelain, _ := gitRun(ctx, dir, pairs, "status", "--ignore-submodules=all", "--porcelain", "--untracked-files=normal")
+	porcelain, porcelainErr := gitRun(ctx, dir, pairs, "status", "--ignore-submodules=all", "--porcelain", "--untracked-files=normal")
+
+	// Remember which optional sections failed; the text stays useful but the
+	// caller must learn that context is partial.
+	var missing []string
+	if logErr != nil {
+		missing = append(missing, "recent commits")
+	}
+	if statErr != nil {
+		missing = append(missing, "diff stat")
+	}
+	if modsErr != nil {
+		missing = append(missing, "modified")
+	}
+	if stagedErr != nil {
+		missing = append(missing, "staged")
+	}
+	if porcelainErr != nil {
+		missing = append(missing, "untracked")
+	}
 
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "branch: %s\n", strings.TrimSpace(branch))
@@ -98,6 +117,11 @@ func DiagnoseGit(dir string) (string, bool, error) {
 	porcelain = strings.TrimSpace(porcelain)
 	if untracked := untrackedOnly(porcelain); untracked != "" {
 		fmt.Fprintf(&sb, "untracked:\n%s\n", untracked)
+	}
+	if len(missing) > 0 {
+		names := strings.Join(missing, ", ")
+		fmt.Fprintf(&sb, "incomplete: %s could not be read\n", names)
+		return sb.String(), true, fmt.Errorf("git context incomplete: %s", names)
 	}
 	return sb.String(), true, nil
 }
