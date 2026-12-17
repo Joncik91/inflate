@@ -1,3 +1,5 @@
+//go:build unix
+
 package cli
 
 // Real path: runDoctor, the function behind `inflate doctor`, with the git
