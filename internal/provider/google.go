@@ -23,7 +23,7 @@ func NewGoogle(apiKey, model, baseURL string) *Google {
 	if baseURL == "" {
 		baseURL = "https://generativelanguage.googleapis.com/v1beta"
 	}
-	return &Google{apiKey: apiKey, model: model, baseURL: baseURL, http: &http.Client{}}
+	return &Google{apiKey: apiKey, model: model, baseURL: baseURL, http: newHTTPClient()}
 }
 
 func (g *Google) Name() string { return "google:" + g.model }
@@ -61,21 +61,22 @@ func (g *Google) Stream(ctx context.Context, req Request) (<-chan string, error)
 		GenerationConfig:  &gemGenConfig{MaxOutputTokens: req.MaxTokens},
 	}
 	buf, _ := json.Marshal(body)
-	url := fmt.Sprintf("%s/models/%s:streamGenerateContent?alt=sse&key=%s", g.baseURL, g.model, g.apiKey)
+	url := fmt.Sprintf("%s/models/%s:streamGenerateContent?alt=sse", g.baseURL, g.model)
 	httpReq, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(buf))
 	if err != nil {
 		return nil, err
 	}
+	httpReq.Header.Set("x-goog-api-key", g.apiKey)
 	httpReq.Header.Set("Content-Type", "application/json")
 
 	resp, err := g.http.Do(httpReq)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("google: %s", redactKey(err.Error(), g.apiKey))
 	}
 	if resp.StatusCode/100 != 2 {
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		return nil, fmt.Errorf("google %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return nil, fmt.Errorf("google %d: %s", resp.StatusCode, redactKey(strings.TrimSpace(string(body)), g.apiKey))
 	}
 
 	out := make(chan string)

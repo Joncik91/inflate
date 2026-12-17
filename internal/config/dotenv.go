@@ -7,8 +7,19 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/joho/godotenv"
+)
+
+// Secrets resolved via LookupSecret live in two in-memory maps: secrets
+// holds values given to SetSecret (highest precedence) and dotenv holds
+// values parsed from ~/.config/inflate/.env by LoadDotenv. Both are
+// guarded by secretsMu so concurrent use is safe.
+var (
+	secretsMu sync.Mutex
+	secrets   = make(map[string]string)
+	dotenv    = make(map[string]string)
 )
 
 // dotenvPath returns the path to ~/.config/inflate/.env.
@@ -16,9 +27,38 @@ func dotenvPath() string {
 	return filepath.Join(ConfigDir(), ".env")
 }
 
-// LoadDotenv reads ~/.config/inflate/.env and exports each KEY=VALUE pair
-// via os.Setenv, but only when the env var is not already set in the real
-// environment. Missing file is not an error.
+// SetSecret stores a key/value pair in the in-memory secret map. A value
+// given here takes precedence over both the real environment and .env.
+func SetSecret(key, value string) {
+	secretsMu.Lock()
+	defer secretsMu.Unlock()
+	secrets[key] = value
+}
+
+// LookupSecret resolves a secret by precedence: a value given to SetSecret
+// first, then a non-empty real environment variable, then the .env value
+// loaded by LoadDotenv. A variable that is set but empty loses to the .env
+// value. Returns ("", false) when nothing is found.
+func LookupSecret(key string) (string, bool) {
+	secretsMu.Lock()
+	defer secretsMu.Unlock()
+	if v, ok := secrets[key]; ok {
+		return v, true
+	}
+	if v, set := os.LookupEnv(key); set && v != "" {
+		return v, true
+	}
+	if v, ok := dotenv[key]; ok {
+		return v, true
+	}
+	return "", false
+}
+
+// LoadDotenv reads ~/.config/inflate/.env and keeps each KEY=VALUE pair in
+// memory (never in the process environment), so secrets don't leak to child
+// processes. A non-empty shell env var takes precedence; a variable set but
+// empty loses to the .env value.
+// Missing file is not an error.
 func LoadDotenv() error {
 	path := dotenvPath()
 	parsed, err := godotenv.Read(path)
@@ -26,16 +66,20 @@ func LoadDotenv() error {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
-		return fmt.Errorf("read %s: %w", path, err)
-	}
-	for k, v := range parsed {
-		if _, set := os.LookupEnv(k); set {
-			continue // real env wins
+		var pathErr *os.PathError
+		if errors.As(err, &pathErr) {
+			return fmt.Errorf("read %s: %w", path, pathErr.Err)
 		}
-		if err := os.Setenv(k, v); err != nil {
-			return err
-		}
+		// Never echo the parser's message: it can quote the offending
+		// .env line, which may contain a secret value.
+		return fmt.Errorf("read %s: invalid .env syntax", path)
 	}
+	if err := TightenPrivate(path); err != nil {
+		return err
+	}
+	secretsMu.Lock()
+	defer secretsMu.Unlock()
+	dotenv = parsed
 	return nil
 }
 
@@ -77,5 +121,5 @@ func WriteEnvVar(key, value string) error {
 	if !strings.HasSuffix(body, "\n") {
 		body += "\n"
 	}
-	return os.WriteFile(path, []byte(body), 0o600)
+	return WritePrivate(path, []byte(body))
 }

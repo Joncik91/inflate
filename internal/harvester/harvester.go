@@ -118,6 +118,7 @@ func (h *Harvester) collectOnce() {
 	var (
 		profile, git, shell, file, jsonl, procs                    string
 		profileOK, gitOK, shellOK, fileOK, jsonlOK, procsOK         bool
+		redacted                                                   int
 	)
 
 	wg.Add(6)
@@ -140,7 +141,7 @@ func (h *Harvester) collectOnce() {
 	}()
 	go func() {
 		defer wg.Done()
-		jsonl, jsonlOK = CollectJSONLForSession(h.opts.ProjectDir, h.opts.ClaudeSessionsDir, h.opts.ClaudeProjectsRoot)
+		jsonl, redacted, jsonlOK = CollectJSONLForSession(h.opts.ProjectDir, h.opts.ClaudeSessionsDir, h.opts.ClaudeProjectsRoot)
 	}()
 	go func() {
 		defer wg.Done()
@@ -148,30 +149,8 @@ func (h *Harvester) collectOnce() {
 	}()
 	wg.Wait()
 
-	effectiveCwd := h.opts.ProjectDir
-	// Auto-promotion: if git failed at the launch cwd but the file
-	// walker discovered files clustered under one subdirectory that IS
-	// a repo, promote to that subdirectory and re-run git + file. The
-	// user gets full project context even when they launched from a
-	// parent dir like /home/u/apps.
-	if !gitOK && fileOK {
-		if promoted, ok := PromoteToRepoRoot(h.opts.ProjectDir, file); ok {
-			if newGit, newGitOK := CollectGit(promoted); newGitOK {
-				effectiveCwd = promoted
-				git = newGit
-				gitOK = true
-				// Re-run file with the narrower root so paths and
-				// recent-files focus on the actual project.
-				if newFile, newFileOK := CollectFile(promoted); newFileOK {
-					file = newFile
-					fileOK = true
-				}
-			}
-		}
-	}
-
 	bundle := ContextBundle{
-		Cwd:         effectiveCwd,
+		Cwd:         h.opts.ProjectDir,
 		Profile:     profile,
 		Git:         git,
 		Shell:       shell,
@@ -186,8 +165,7 @@ func (h *Harvester) collectOnce() {
 		ProcessesOK: procsOK,
 	}
 	// Only scan for neighbor repos when the current cwd itself isn't a
-	// repo. After auto-promotion, gitOK may now be true, so this only
-	// fires when promotion didn't apply.
+	// repo.
 	if !gitOK {
 		if repos, err := config.NeighborRepos(h.opts.ProjectDir); err == nil {
 			bundle.NeighborRepos = repos
@@ -201,6 +179,7 @@ func (h *Harvester) collectOnce() {
 	bundle.Shell, scrubTotal = scrubAdd(bundle.Shell, scrubTotal)
 	bundle.File, scrubTotal = scrubAdd(bundle.File, scrubTotal)
 	bundle.JSONL, scrubTotal = scrubAdd(bundle.JSONL, scrubTotal)
+	scrubTotal += redacted
 	bundle.Redacted = scrubTotal
 
 	h.bundle.Store(&bundle)

@@ -39,16 +39,16 @@ Six collectors, all running in parallel goroutines:
 |---|---|---|
 | `git.go` | `git status`, `git diff --cached`, recent commits, untracked files | branch + modified/staged/untracked file lists |
 | `shell.go` | `~/.bash_history`, `~/.zsh_history` | recent commands, dead-path-pruned |
-| `file.go` | `lsof` for files open in `$EDITOR`; falls back to "recently modified files" walk when no editor is detected | currently-edited file content (truncated) |
+| `file.go` | `lsof` for files open in `$EDITOR`; falls back to "recently modified files" walk when no editor is detected | paths of open or recently edited files (no contents) |
 | `jsonl.go` | `~/.claude/projects/<project-hash>/*.jsonl` — Claude Code's session log | recent assistant replies, file references, error messages |
 | `processes.go` | `ps -o comm= -u $USER`, filtered to a dev-tool allowlist | "running tools: Claude Code, Go toolchain, Cargo (×2)" |
 | (profile) | `~/.config/inflate/profile.toml` (loaded once) | identity, work kind, style |
 
 Each collector returns its findings + an `ok` boolean. The bundle aggregates them so the TUI's status line can show `Using profile, git, shell` / `Missing: open editor file, Claude session`.
 
-### Auto-promotion
+### How git is run
 
-If the user launches inflate from a parent directory containing one git repo (e.g. `~/apps/` when only `~/apps/inflate/` is a repo), the harvester promotes itself to that repo's root and re-harvests. This handles the common "I cd'd up one level" case without making the user pass `--cwd`.
+Git runs only when the project directory has its own `.git`, with that directory pinned as the work tree. Repository settings that could start other programs or reach a remote are overridden for these read-only commands, and submodules are ignored. From a parent directory, Inflate lists the repositories it sees; launch it inside one, or pass `--cwd`.
 
 ### Session-aware JSONL picker
 

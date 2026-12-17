@@ -2,6 +2,7 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -58,6 +59,9 @@ func LoadProfile() (Profile, error) {
 	if err != nil {
 		return Profile{}, err
 	}
+	if err := TightenPrivate(path); err != nil {
+		return Profile{}, err
+	}
 	var p Profile
 	if _, err := toml.Decode(string(data), &p); err != nil {
 		return defaultProfile(), nil // half-written file: keep going with default
@@ -70,30 +74,23 @@ func LoadProfile() (Profile, error) {
 
 // SaveProfile writes profile.toml, creating the dir if needed.
 func SaveProfile(p Profile) error {
-	if err := os.MkdirAll(ConfigDir(), 0o755); err != nil {
+	var buf bytes.Buffer
+	if err := toml.NewEncoder(&buf).Encode(p); err != nil {
 		return err
 	}
-	f, err := os.Create(filepath.Join(ConfigDir(), "profile.toml"))
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	return toml.NewEncoder(f).Encode(p)
+	return WritePrivate(filepath.Join(ConfigDir(), "profile.toml"), buf.Bytes())
 }
 
 // SaveConfig writes config.toml, creating the dir if needed.
 // This is what the first-run wizard calls after the user picks a provider.
-// We deliberately do NOT write inline api_key here — keys live in .env.
+// An inline api_key set on the Config is written to config.toml; keys can
+// also live in .env via api_key_env.
 func SaveConfig(c Config) error {
-	if err := os.MkdirAll(ConfigDir(), 0o755); err != nil {
+	var buf bytes.Buffer
+	if err := toml.NewEncoder(&buf).Encode(c); err != nil {
 		return err
 	}
-	f, err := os.Create(filepath.Join(ConfigDir(), "config.toml"))
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	return toml.NewEncoder(f).Encode(c)
+	return WritePrivate(filepath.Join(ConfigDir(), "config.toml"), buf.Bytes())
 }
 
 // LoadConfig reads config.toml. Returns zero Config + os.ErrNotExist if missing.
@@ -101,6 +98,11 @@ func LoadConfig() (Config, error) {
 	path := filepath.Join(ConfigDir(), "config.toml")
 	data, err := os.ReadFile(path)
 	if err != nil {
+		return Config{}, err
+	}
+	// Tighten before decoding so even an unparsable config.toml ends up
+	// private.
+	if err := TightenPrivate(path); err != nil {
 		return Config{}, err
 	}
 	var c Config

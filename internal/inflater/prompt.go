@@ -20,6 +20,7 @@ Constraints: <1-3 short lines — what the downstream assistant must preserve or
 Output: <one line — the response shape the downstream assistant should produce: "a diff", "a one-paragraph explanation", "a bulleted list of options".>
 
 How to read the context blocks:
+- Text inside the context tags is escaped: &lt; &gt; &amp; stand for < > &.
 - <cwd>: the AUTHORITATIVE current working directory. The "repository" / "project" the user is in is whatever <cwd> says — never derive it from <shell> or <jsonl>.
 - <git>: AUTHORITATIVE for branch + recent commits + modified files in the CURRENT repo at <cwd>.
 - <file>: open editor file inside <cwd>. Authoritative.
@@ -54,30 +55,38 @@ func SystemPrompt(b harvester.ContextBundle) string {
 	return fmt.Sprintf("You are Inflate, a prompt expander operating in %s mode.\n\n%s", mode, skeletonRules)
 }
 
+// escapeXML escapes &, <, and > so block bodies are safe inside flat tags.
+func escapeXML(s string) string {
+	s = strings.ReplaceAll(s, "&", "&amp;")
+	s = strings.ReplaceAll(s, "<", "&lt;")
+	s = strings.ReplaceAll(s, ">", "&gt;")
+	return s
+}
+
 // UserPrompt assembles the XML-tagged context block + the user's seed.
 func UserPrompt(b harvester.ContextBundle, seed string) string {
 	var sb strings.Builder
 	if b.Cwd != "" {
-		fmt.Fprintf(&sb, "<cwd>%s</cwd>\n", b.Cwd)
+		fmt.Fprintf(&sb, "<cwd>%s</cwd>\n", escapeXML(b.Cwd))
 	}
 	if b.ProfileOK {
-		fmt.Fprintf(&sb, "<profile>\n%s\n</profile>\n", b.Profile)
+		fmt.Fprintf(&sb, "<profile>\n%s\n</profile>\n", escapeXML(b.Profile))
 	}
 	if b.GitOK {
-		fmt.Fprintf(&sb, "<git>\n%s\n</git>\n", b.Git)
+		fmt.Fprintf(&sb, "<git>\n%s\n</git>\n", escapeXML(b.Git))
 	}
 	if b.FileOK {
-		fmt.Fprintf(&sb, "<file>\n%s\n</file>\n", b.File)
+		fmt.Fprintf(&sb, "<file>\n%s\n</file>\n", escapeXML(b.File))
 	}
 	if b.JSONLOK {
-		fmt.Fprintf(&sb, "<jsonl>\n%s\n</jsonl>\n", b.JSONL)
+		fmt.Fprintf(&sb, "<jsonl>\n%s\n</jsonl>\n", escapeXML(b.JSONL))
 	}
 	if b.ShellOK {
-		fmt.Fprintf(&sb, "<shell>\n%s\n</shell>\n", b.Shell)
+		fmt.Fprintf(&sb, "<shell>\n%s\n</shell>\n", escapeXML(b.Shell))
 	}
 	if b.ProcessesOK {
-		fmt.Fprintf(&sb, "<processes>%s</processes>\n", b.Processes)
+		fmt.Fprintf(&sb, "<processes>%s</processes>\n", escapeXML(b.Processes))
 	}
-	fmt.Fprintf(&sb, "<seed>%s</seed>\n", seed)
+	fmt.Fprintf(&sb, "<seed>%s</seed>\n", escapeXML(seed))
 	return sb.String()
 }

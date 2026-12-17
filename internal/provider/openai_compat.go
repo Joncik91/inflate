@@ -24,7 +24,7 @@ func NewOpenAICompat(apiKey, model, baseURL string) *OpenAICompat {
 	if baseURL == "" {
 		baseURL = "https://api.openai.com/v1"
 	}
-	return &OpenAICompat{apiKey: apiKey, model: model, baseURL: baseURL, http: &http.Client{}}
+	return &OpenAICompat{apiKey: apiKey, model: model, baseURL: baseURL, http: newHTTPClient()}
 }
 
 func (o *OpenAICompat) Name() string { return "openai_compat:" + o.model }
@@ -72,12 +72,12 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request) (<-chan string, 
 
 	resp, err := o.http.Do(httpReq)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("openai_compat: %s", redactKey(err.Error(), o.apiKey))
 	}
 	if resp.StatusCode/100 != 2 {
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		return nil, fmt.Errorf("openai_compat %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return nil, fmt.Errorf("openai_compat %d: %s", resp.StatusCode, redactKey(strings.TrimSpace(string(body)), o.apiKey))
 	}
 
 	out := make(chan string)

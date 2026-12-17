@@ -24,7 +24,7 @@ func NewAnthropic(apiKey, model, baseURL string) *Anthropic {
 	if baseURL == "" {
 		baseURL = "https://api.anthropic.com"
 	}
-	return &Anthropic{apiKey: apiKey, model: model, baseURL: baseURL, http: &http.Client{}}
+	return &Anthropic{apiKey: apiKey, model: model, baseURL: baseURL, http: newHTTPClient()}
 }
 
 func (a *Anthropic) Name() string { return "anthropic:" + a.model }
@@ -73,12 +73,12 @@ func (a *Anthropic) Stream(ctx context.Context, req Request) (<-chan string, err
 
 	resp, err := a.http.Do(httpReq)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("anthropic: %s", redactKey(err.Error(), a.apiKey))
 	}
 	if resp.StatusCode/100 != 2 {
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		return nil, fmt.Errorf("anthropic %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return nil, fmt.Errorf("anthropic %d: %s", resp.StatusCode, redactKey(strings.TrimSpace(string(body)), a.apiKey))
 	}
 
 	out := make(chan string)

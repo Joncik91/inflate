@@ -3,6 +3,7 @@ package harvester
 import (
 	"regexp"
 	"sort"
+	"strings"
 )
 
 // redactedToken is the placeholder written in place of every redacted
@@ -30,8 +31,8 @@ const redactedToken = "[REDACTED]"
 // editor buffers and Claude Code JSONL transcripts, where keys routinely
 // abut a word character: concatenated env dumps ("FOO=barsk-ant-..."),
 // base64-ish blobs, log lines written without separators, and flattened
-// JSON. (The AWS pattern below was never anchored and never had the bug,
-// which is what isolated the anchor as the cause.)
+// JSON. (AKIA, the long-standing AWS pattern, is still unanchored; the
+// newer AWS session-key pattern is anchored.)
 //
 // The anchor is therefore dropped wherever it is not load-bearing, which
 // is decided per pattern rather than uniformly, because the cost of
@@ -85,6 +86,28 @@ var scrubPatterns = []*regexp.Regexp{
 	// either. The three length floors, not the anchors, are what keep an
 	// ordinary dotted identifier or version string from matching.
 	regexp.MustCompile(`eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`),
+	// Stripe-style prefixed keys. Left word boundary so a jammed prefix
+	// ("Xsk_test_...", "7rk_live_...") or an identifier ending in
+	// "task"/"desk" never matches.
+	regexp.MustCompile(`\b(?:sk|rk)_(?:live|test|prod)_[A-Za-z0-9]{10,}`),
+	regexp.MustCompile(`\bwhsec_[A-Za-z0-9]{16,}`),
+	// AWS temporary/role session keys. The body alphabet is [A-Z2-7]
+	// (base32-ish), unlike AKIA's [0-9A-Z] above.
+	regexp.MustCompile(`\b(?:ASIA|ABIA|ACCA|A3T[A-Z0-9])[A-Z2-7]{16}`),
+	// GitLab personal access token. "glpat-short" fails the 20-char floor.
+	regexp.MustCompile(`\bglpat-[A-Za-z0-9_-]{20,}`),
+	// Hugging Face token: fixed 34-letter body, so "hf_hub_download" and any
+	// other hf_-prefixed identifier never reach it.
+	regexp.MustCompile(`\bhf_[A-Za-z]{34}`),
+	// Groq key: fixed 52-char body.
+	regexp.MustCompile(`\bgsk_[A-Za-z0-9]{52}`),
+	// SendGrid API key: SG.<16-32>.<16-64>, alnum with - and _ in both
+	// bodies. "SG.foo.bar" fails the length floors on both segments.
+	regexp.MustCompile(`\bSG\.[A-Za-z0-9_-]{16,32}\.[A-Za-z0-9_-]{16,64}`),
+	// Telegram bot token: <8-10 digits>:<35 token chars>. The colon pivot
+	// plus length floors keep "12345:6789" and any host:port pair out.
+	// Deliberately not left-anchored: tokens follow "bot" in URLs.
+	regexp.MustCompile(`[0-9]{8,10}:[A-Za-z0-9_-]{35}`),
 }
 
 // skJammedPattern covers the one case the anchored sk- pattern above
@@ -114,6 +137,54 @@ var scrubPatterns = []*regexp.Regexp{
 // stays equal to the number of [REDACTED] tokens emitted.
 var skJammedPattern = regexp.MustCompile(`sk-(?:[a-zA-Z0-9]+-){0,8}?[a-zA-Z0-9]{20,}`)
 
+// CLI flag rules. Each redacts the value of a credential-bearing command-line
+// flag.
+type cliRule struct {
+	re        *regexp.Regexp
+	needColon bool
+}
+
+const (
+	cliDQClosed = `"(?:[^"\\\r\n]|\\[^\r\n])*"`
+	cliDQ       = `"(?:[^"\\\r\n]|\\[^\r\n])*"?`
+	cliSQClosed = `'[^'\r\n]*'`
+	cliSQ       = `'[^'\r\n]*'?`
+	cliChar     = `(?:[^\s"'\\]|\\[^\r\n])`
+	cliCharND   = `(?:[^\s"'\\-]|\\[^\r\n])`
+	cliRest     = `(?:` + cliDQClosed + `|` + cliSQClosed + `|` + cliChar + `)*`
+	cliWord     = `(?:` + cliDQ + `|` + cliSQ + `|` + cliChar + `)` + cliRest
+	cliWordND   = `(?:` + cliDQ + `|` + cliSQ + `|` + cliCharND + `)` + cliRest
+	cliCmd      = `(?m)(?:^|[^\w\]])`
+)
+
+var cliRules = []cliRule{
+	{re: regexp.MustCompile(`(?m)(?:^|[ \t])(?:--password|--passwd|--token|--api-key|--secret)[ \t]+(` + cliWordND + `)`)},
+	{re: regexp.MustCompile(cliCmd + `curl(?:[ \t][^\n\[]*?)??[ \t](?:-[A-Za-z0-9]*u[ \t]+|-[A-Za-tv-z0-9]*u|--user[ \t]+|--user=)(` + cliWord + `)`), needColon: true},
+	{re: regexp.MustCompile(cliCmd + `(?:mysql|mariadb)(?:[ \t][^\n\[|;&]*?)??[ \t]-p(` + cliWord + `)`)},
+	{re: regexp.MustCompile(cliCmd + `sshpass(?:[ \t][^\n\[|;&]*?)??[ \t]-p[ \t]+(` + cliWord + `)`)},
+	{re: regexp.MustCompile(cliCmd + `docker[ \t]+login(?:[ \t][^\n\[|;&]*?)??[ \t]-p[ \t]+(` + cliWord + `)`)},
+}
+
+// scanCLIFlags reports the span of each command-line credential value found
+// by cliRules. The value is capture group 1, so the command, flag and
+// separator stay.
+func scanCLIFlags(in string) []span {
+	var out []span
+	for _, r := range cliRules {
+		for _, loc := range r.re.FindAllStringSubmatchIndex(in, -1) {
+			v := in[loc[2]:loc[3]]
+			if strings.Contains(v, redactedToken) {
+				continue
+			}
+			if r.needColon && !strings.Contains(v, ":") {
+				continue
+			}
+			out = append(out, span{Start: loc[2], End: loc[3]})
+		}
+	}
+	return out
+}
+
 // Scrub replaces every recognized credential in in with [REDACTED] and
 // returns the cleaned string plus the number of substitutions Scrub itself
 // performed. hits equals the number of spans this call redacted -- every
@@ -136,6 +207,7 @@ func Scrub(in string) (string, int) {
 
 	spans = append(spans, scanPEMBlocks(in)...)
 	spans = append(spans, scanCredentialAssignments(in)...)
+	spans = append(spans, scanCLIFlags(in)...)
 	for _, re := range scrubPatterns {
 		for _, loc := range re.FindAllStringIndex(in, -1) {
 			spans = append(spans, span{Start: loc[0], End: loc[1]})

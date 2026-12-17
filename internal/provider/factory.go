@@ -2,7 +2,6 @@ package provider
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/Joncik91/inflate/internal/config"
 )
@@ -26,8 +25,9 @@ func NewFromConfig(c config.Config) (Provider, error) {
 	if providerNeedsKey(c.Provider.Kind) {
 		key = c.Provider.APIKey
 		if key == "" && c.Provider.APIKeyEnv != "" {
-			key = os.Getenv(c.Provider.APIKeyEnv)
-			if key == "" {
+			var ok bool
+			key, ok = config.LookupSecret(c.Provider.APIKeyEnv)
+			if !ok {
 				return nil, fmt.Errorf("env var %q is empty (set it or use api_key)", c.Provider.APIKeyEnv)
 			}
 		}
@@ -45,6 +45,6 @@ func NewFromConfig(c config.Config) (Provider, error) {
 	case "ollama":
 		return NewOllama(c.Provider.Model, c.Provider.BaseURL), nil
 	default:
-		return nil, fmt.Errorf("unknown provider kind %q (try `inflate doctor` or `inflate config edit`)", c.Provider.Kind)
+		return nil, fmt.Errorf("unknown provider kind %q (try `inflate doctor` or `inflate config`)", c.Provider.Kind)
 	}
 }

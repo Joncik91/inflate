@@ -37,13 +37,13 @@ The help overlay (`?`) shows the same table inside the TUI in case you forget. E
 | Flag | Default | What |
 |---|---|---|
 | `--cwd PATH` | nearest `.git` ancestor of `$PWD`, else `$PWD` | Project dir to harvest from. Use this if you launch inflate from outside the repo. |
-| `--paste-window N` | `0` (focused) | X11 window ID to auto-paste into (Linux only). With `auto_paste = true` in config, the inflated prompt is also typed into this window. |
+| `--paste-window N` | `0` (focused) | X11 window ID to auto-paste into (Linux only). With `auto_paste = true` in config, the inflated prompt is also typed into this window as a single line (needs `xdotool`). |
 | `--force` | `false` | Override stale-lockfile detection. Use only if `inflate doctor` says a stale lockfile is blocking startup. |
 
 ## Environment variables
 
 - `INFLATE_TRACE=1` — enable verbose tracing to `/tmp/inflate-trace.log`. Used to diagnose mid-stream cutoffs against slow local models. Off by default. (Currently a no-op in shipped binaries; the trace facility is added when needed during development.)
-- `EDITOR` — used by `inflate config edit` and friends. Falls back to `vi`.
+- `EDITOR` — used by `inflate config` and friends. Falls back to `vi`.
 - `XDG_CONFIG_HOME` — overrides `~/.config` for inflate's config dir.
 - `HOME` — used to locate `~/.cache/inflate` for logs and `~/.claude/projects` for JSONL session files.
 
@@ -53,7 +53,7 @@ All under `~/.config/inflate/`:
 
 | File | What's in it | Mode |
 |---|---|---|
-| `profile.toml` | identity, work kind, style preference | 644 |
-| `config.toml` | provider settings, auto_paste, optional `claude_projects_dir` / `claude_sessions_dir` overrides | 644 |
+| `profile.toml` | identity, work kind, style preference | 600 |
+| `config.toml` | provider settings, auto_paste, optional `claude_projects_dir` / `claude_sessions_dir` overrides | 600 |
 | `.env` | API keys, one `KEY=value` per line | 600 |
 | `run.lock` | active-process lockfile (auto-cleaned) | 644 |
